@@ -1,3 +1,6 @@
 ## 2024-05-16 - Delaying Expensive Distance Calculations
 **Learning:** In the CLI fuzzy matcher (`suggest_command_local`), calculating the Levenshtein distance before performing a simple length difference check introduces unnecessary latency. `levenshtein` has a time complexity of O(M*N), whereas checking string length difference is O(1).
 **Action:** Always perform cheap filtering operations (like length or boundary checks) before invoking computationally expensive algorithms on large datasets.
+## 2024-05-27 - Avoiding stat calls during directory traversal
+**Learning:** Using `entry.path().is_file()` during $PATH traversal in `load_available_commands` triggers an expensive `stat` system call for every file. By using `entry.file_type()`, we reuse the file type information already provided by the `readdir` call, avoiding thousands of blocking I/O operations and significantly improving initialization time. Furthermore, using `entry.file_name()` instead of `entry.path().file_name()` avoids redundant `PathBuf` allocations.
+**Action:** When performing fast directory traversal, always prefer `entry.file_type()` over `entry.path().is_file()`, falling back to `path().is_file()` only when the `file_type()` indicates a symlink. Avoid constructing `PathBuf` when only the filename is needed.

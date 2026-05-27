@@ -11,13 +11,22 @@ pub fn load_available_commands() -> Vec<String> {
         for path in env::split_paths(&path_var) {
             if let Ok(entries) = fs::read_dir(path) {
                 for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_file() {
-                        if let Some(name_str) = path.file_name().and_then(|f| f.to_str()) {
-                            // En Rust, la vérification d'exécutabilité dépend de l'OS.
-                            // Pour faire simple, on ajoute tous les fichiers du $PATH
-                            // On pourrait affiner avec std::os::unix::fs::PermissionsExt
-                            commands.insert(name_str.to_string());
+                    // Bolt Performance Optimization:
+                    // Use `entry.file_type()` instead of `entry.path().is_file()`.
+                    // `entry.file_type()` gets information already provided by `readdir` avoiding
+                    // an expensive `stat` system call for every single file in the $PATH.
+                    // Also use `entry.file_name()` directly to avoid PathBuf allocation overhead.
+                    if let Ok(file_type) = entry.file_type() {
+                        let is_file = if file_type.is_symlink() {
+                            entry.path().is_file() // fallback to stat only for symlinks
+                        } else {
+                            file_type.is_file()
+                        };
+
+                        if is_file {
+                            if let Some(name_str) = entry.file_name().to_str() {
+                                commands.insert(name_str.to_string());
+                            }
                         }
                     }
                 }
