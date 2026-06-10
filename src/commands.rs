@@ -11,9 +11,19 @@ pub fn load_available_commands() -> Vec<String> {
         for path in env::split_paths(&path_var) {
             if let Ok(entries) = fs::read_dir(path) {
                 for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_file() {
-                        if let Some(name_str) = path.file_name().and_then(|f| f.to_str()) {
+                    // Bolt Performance Optimization:
+                    // Use entry.file_type() instead of entry.path().is_file() to avoid expensive
+                    // blocking stat/lstat system calls for each file, as file_type is usually
+                    // provided directly by the OS's directory iteration struct.
+                    // Fallback to path.is_file() only if it's a symlink (since file_type() returns the symlink type).
+                    let is_file = match entry.file_type() {
+                        Ok(ft) if ft.is_file() => true,
+                        Ok(ft) if ft.is_symlink() => entry.path().is_file(),
+                        _ => false,
+                    };
+
+                    if is_file {
+                        if let Some(name_str) = entry.file_name().to_str() {
                             // En Rust, la vérification d'exécutabilité dépend de l'OS.
                             // Pour faire simple, on ajoute tous les fichiers du $PATH
                             // On pourrait affiner avec std::os::unix::fs::PermissionsExt
