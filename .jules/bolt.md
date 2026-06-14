@@ -1,3 +1,3 @@
-## 2024-05-16 - Delaying Expensive Distance Calculations
-**Learning:** In the CLI fuzzy matcher (`suggest_command_local`), calculating the Levenshtein distance before performing a simple length difference check introduces unnecessary latency. `levenshtein` has a time complexity of O(M*N), whereas checking string length difference is O(1).
-**Action:** Always perform cheap filtering operations (like length or boundary checks) before invoking computationally expensive algorithms on large datasets.
+## 2024-05-24 - [Optimize directory traversal in load_available_commands]
+**Learning:** Checking `entry.path().is_file()` during `$PATH` traversal causes a redundant `stat` system call and unnecessary `PathBuf` allocation for every entry. Using a `HashSet` for deduplicating strings is slower than appending to a `Vec`, sorting, and deduplicating.
+**Action:** Use `entry.file_type()` which utilizes the fast path directory entries on Unix-like systems without invoking `stat` on standard files, fall back to `entry.path().is_file()` only for symlinks. Also, use `entry.file_name()` instead of `entry.path().file_name()`. Replace `HashSet` with `Vec`, `sort_unstable()`, and `dedup()`.
