@@ -1,23 +1,26 @@
-use std::collections::HashSet;
 use std::env;
 use std::fs;
 
 use strsim::levenshtein;
 
 pub fn load_available_commands() -> Vec<String> {
-    let mut commands = HashSet::new();
+    // Bolt Performance Optimization:
+    // 1. Using a Vec + sort_unstable + dedup is much faster than inserting into a HashSet
+    //    for collecting and deduplicating large sets of strings.
+    // 2. Using entry.file_type() avoids expensive blocking stat/lstat system calls
+    //    that occur when using entry.path().is_file().
+    let mut commands = Vec::new();
 
     if let Ok(path_var) = env::var("PATH") {
         for path in env::split_paths(&path_var) {
             if let Ok(entries) = fs::read_dir(path) {
                 for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_file() {
-                        if let Some(name_str) = path.file_name().and_then(|f| f.to_str()) {
-                            // En Rust, la vérification d'exécutabilité dépend de l'OS.
-                            // Pour faire simple, on ajoute tous les fichiers du $PATH
-                            // On pourrait affiner avec std::os::unix::fs::PermissionsExt
-                            commands.insert(name_str.to_string());
+                    if let Ok(file_type) = entry.file_type() {
+                        if file_type.is_file() || (file_type.is_symlink() && entry.path().is_file())
+                        {
+                            if let Ok(name_str) = entry.file_name().into_string() {
+                                commands.push(name_str);
+                            }
                         }
                     }
                 }
@@ -25,7 +28,9 @@ pub fn load_available_commands() -> Vec<String> {
         }
     }
 
-    commands.into_iter().collect()
+    commands.sort_unstable();
+    commands.dedup();
+    commands
 }
 
 pub fn suggest_command_local(mistyped: &str, commands: &[String]) -> Option<String> {
